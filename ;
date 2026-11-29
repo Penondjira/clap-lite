@@ -1,0 +1,251 @@
+use std::{any::Any, collections::HashMap, sync::Arc};
+
+fn main() {
+    let args = std::env::args();
+
+    let args_vec: Vec<String> = args.skip(1).collect();
+
+    let count_parser = Box::new(|x: &str| x.parse::<u32>().map_err(|e| e.to_string()));
+
+    let name_parser = {
+        Box::new(|x: &str| {
+            if x.trim().is_empty() {
+                return Err("Empty name not allowed".to_string());
+            } else {
+                return Ok(x.to_string());
+            }
+        })
+    };
+
+    let command = Command::new("demo")
+        .arg(Arg::new("count").value_parser(count_parser))
+        .arg(Arg::new("name").value_parser(name_parser));
+
+    match parse_args(&command, args_vec) {
+        Ok(arg_matches) => {
+            let vec = arg_matches.get_one::<u32>("count");
+            for value in vec {
+                match value {
+                    Ok(gotten_option) => match gotten_option {
+                        Some(gotten_value) => println!("u32: {gotten_value}"),
+                        None => println!("No value found"),
+                    },
+                    Err(e) => println!("{e}"),
+                }
+            }
+
+            let vec = arg_matches.get_one::<String>("name");
+                Ok(gotten_option) => match gotten_option {
+                    Some(gotten_value) => println!("string: {gotten_value}"),
+                    None => println!("No value found"),
+                },
+                Err(e) => println!("{e}"),
+            }
+        }
+        Err(e) => println!("{}", e),
+    }
+}
+
+fn parse_args(command: &Command, args: Vec<String>) -> Result<ArgMatches, String> {
+    let mut arg_map: HashMap<String, AnyValue> = HashMap::new();
+
+    let mut args_iter = args.into_iter();
+    while let Some(word) = args_iter.next() {
+        if word.starts_with("--") {
+            let flag_suffix = &word[2..];
+            match command.find_arg(&flag_suffix) {
+                Some(arg) => match arg.action {
+                    ArgAction::Set => {
+                        let value = args_iter.next().ok_or("Error: Missing value for flag")?;
+                        if value.starts_with("--") {
+                            return Err(
+                                "Error: Name not specified before subsequent flag".to_string()
+                            );
+                        }
+
+                        let parsed = arg.parse_value(&value)?;
+
+                        if arg_map.insert(arg.name.clone(), parsed).is_some() {
+                            return Err("Error: Flag used twice".to_string());
+                        }
+                    }
+                    ArgAction::SetTrue => {
+                        if arg_map
+                            .insert(arg.name.clone(), AnyValue::new(true))
+                            .is_some()
+                        {
+                            return Err("Error: Flag used twice".to_string());
+                        }
+                    }
+                },
+                None => return Err("Error: Unknown flag found".to_string()),
+            }
+        } else {
+            return Err("Error: Value found without preceding flag".to_string());
+        }
+    }
+
+    for command_arg in &command.args {
+        if !arg_map.contains_key(&command_arg.name) {
+            match command_arg.default_value.as_ref() {
+                Some(inner_default) => {
+                    let parsed = command_arg.parse_value(inner_default)?;
+                    arg_map.insert(command_arg.name.clone(), parsed);
+                }
+                None => {
+                    if command_arg.required {
+                        return Err(
+                            "Required argument not supplied, and has no default.".to_string()
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(ArgMatches { values: arg_map })
+}
+
+struct Arg {
+    name: String,
+    long: String,
+    required: bool,
+    action: ArgAction,
+    default_value: Option<String>,
+    value_parser: Option<Box<dyn ValueParser>>,
+}
+
+impl Arg {
+    fn new(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            long: name.to_string(),
+            required: false,
+            action: ArgAction::Set,
+            default_value: None,
+            value_parser: None,
+        }
+    }
+
+    fn required(mut self, required: bool) -> Self {
+        self.required = required;
+        self
+    }
+
+    fn long(mut self, long: &str) -> Self {
+        self.long = long.to_string();
+        self
+    }
+
+    fn action(mut self, action: ArgAction) -> Self {
+        self.action = action;
+        self
+    }
+
+    fn default_value(mut self, value: &str) -> Self {
+        self.default_value = Some(value.to_string());
+        self
+    }
+
+    fn value_parser(mut self, parser: Box<dyn ValueParser>) -> Self {
+        self.value_parser = Some(parser);
+        self
+    }
+
+    fn parse_value(&self, value: &str) -> Result<AnyValue, String> {
+        match self.value_parser.as_ref() {
+            Some(p) => p.parse(value),
+            None => Ok(AnyValue::new(value.to_string())),
+        }
+    }
+}
+
+#[derive(PartialEq, Copy, Clone)]
+enum ArgAction {
+    Set,
+    SetTrue,
+}
+
+struct Command {
+    name: String,
+    args: Vec<Arg>,
+}
+
+impl Command {
+    fn new(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            args: Vec::new(),
+        }
+    }
+
+    fn arg(mut self, arg: Arg) -> Self {
+        self.args.push(arg);
+        self
+    }
+
+    fn find_arg(&self, long: &str) -> Option<&Arg> {
+        self.args.iter().find(|x| x.long == long)
+    }
+}
+
+struct ArgMatches {
+    values: HashMap<String, Vec<AnyValue>>,
+}
+
+impl ArgMatches {
+    fn get_one<'a, T: Any>(&'a self, name: &str) -> Vec<Result<Option<&'a T>, String>> {
+        match self.values.get(name) {
+            None => {
+                let mut empty_vec = Vec::new();
+                empty_vec.push(Ok(None));
+                return empty_vec;
+            }
+            Some(value_vec) => {
+                let mut parsed_vec = Vec::new();
+                for value in value_vec {
+                    let parsed = value
+                        .downcast_ref::<T>()
+                        .map(Some)
+                        .ok_or_else(|| "Error: Value has a different type".to_string());
+                    parsed_vec.push(parsed);
+                }
+                parsed_vec
+            }
+        }
+    }
+}
+
+trait ValueParser {
+    fn parse(&self, value: &str) -> Result<AnyValue, String>;
+}
+
+impl<F, T, E> ValueParser for F
+where
+    F: Fn(&str) -> Result<T, E>,
+    T: Any + Send + Sync,
+    E: std::fmt::Display,
+{
+    fn parse(&self, value: &str) -> Result<AnyValue, String> {
+        self(value)
+            .map(|x| AnyValue::new(x))
+            .map_err(|e| e.to_string())
+    }
+}
+
+#[derive(Clone)]
+struct AnyValue {
+    inner: Arc<dyn Any + Send + Sync>,
+}
+
+impl AnyValue {
+    fn new<T: Any + Send + Sync>(value: T) -> Self {
+        Self {
+            inner: Arc::new(value),
+        }
+    }
+
+    fn downcast_ref<T: Any>(&self) -> Option<&T> {
+        self.inner.downcast_ref()
+    }
+}
