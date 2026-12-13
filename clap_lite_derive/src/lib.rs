@@ -9,11 +9,39 @@ pub fn derive_params(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as DeriveInput);
     let name = ast.ident;
     let name_str = name.to_string();
+    let mut args = Vec::new();
+
+    match ast.data {
+        Data::Struct(s) => match s.fields {
+            Fields::Named(named) => {
+                for field in named.named.iter() {
+                    let name_string = field.ident.as_ref().unwrap().to_string();
+                    args.push(quote! { .arg(::clap_lite::Arg::new(#name_string))});
+                }
+            }
+            _ => {
+                return syn::Error::new_spanned(
+                    &name,
+                    "Params only supports structs with named fields",
+                )
+                .to_compile_error()
+                .into();
+            }
+        },
+        _ => {
+            return syn::Error::new_spanned(
+                &name,
+                "Params only supports structs with named fields",
+            )
+            .to_compile_error()
+            .into();
+        }
+    }
 
     let expanded = quote! {
         impl #name {
             pub fn command() -> ::clap_lite::Command {
-                ::clap_lite::Command::new(#name_str).arg(::clap_lite::Arg::new("count"))
+                ::clap_lite::Command::new(#name_str) #( #args )*
             }
         }
 
