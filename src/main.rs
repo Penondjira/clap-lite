@@ -6,8 +6,9 @@ use clap_lite::Error;
 use clap_lite::parse_args;
 use clap_lite_derive::FieldNames;
 use clap_lite_derive::Hello;
+use clap_lite_derive::Params;
 
-#[derive(Hello, FieldNames)]
+#[derive(Hello, FieldNames, Params)]
 struct Cli {
     count: u32,
     name: String,
@@ -28,6 +29,10 @@ fn main() {
     for name in names.iter() {
         println!("{}", name);
     }
+
+    let comm = Cli::command();
+    println!("{}", comm.get_name());
+    println!("{}", comm.debug_get_arg_count());
 }
 
 fn _describe(action: ArgAction) -> &'static str {

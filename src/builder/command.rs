@@ -25,4 +25,8 @@ impl Command {
     pub fn get_name(&self) -> String {
         self.name.clone()
     }
+
+    pub fn debug_get_arg_count(&self) -> usize {
+        self.args.len()
+    }
 }

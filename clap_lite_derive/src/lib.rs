@@ -4,6 +4,23 @@ use syn::Data;
 use syn::Fields;
 use syn::{DeriveInput, parse_macro_input};
 
+#[proc_macro_derive(Params)]
+pub fn derive_params(input: TokenStream) -> TokenStream {
+    let ast = parse_macro_input!(input as DeriveInput);
+    let name = ast.ident;
+    let name_str = name.to_string();
+
+    let expanded = quote! {
+        impl #name {
+            pub fn command() -> ::clap_lite::Command {
+                ::clap_lite::Command::new(#name_str).arg(::clap_lite::Arg::new("count"))
+            }
+        }
+
+    };
+    expanded.into()
+}
+
 #[proc_macro_derive(Hello)]
 pub fn derive_hello(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as DeriveInput);
