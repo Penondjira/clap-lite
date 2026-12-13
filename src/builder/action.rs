@@ -1,6 +1,6 @@
 use crate::parser::AnyValue;
 
-#[derive(PartialEq, Copy, Clone)]
+#[derive(PartialEq)]
 #[non_exhaustive]
 pub enum ArgAction {
     Set,
@@ -19,3 +19,16 @@ impl ArgAction {
         }
     }
 }
+
+impl Clone for ArgAction {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Set => Self::Set,
+            Self::SetTrue => Self::SetTrue,
+            Self::Count => Self::Count,
+            Self::Append => Self::Append,
+        }
+    }
+}
+
+impl Copy for ArgAction {}

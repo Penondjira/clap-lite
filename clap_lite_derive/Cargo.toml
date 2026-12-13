@@ -1,0 +1,11 @@
+[package]
+name = "clap_lite_derive"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = "3.0.10"
+quote = "1.0.47"

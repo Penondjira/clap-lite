@@ -4,7 +4,15 @@ use clap_lite::ArgMatches;
 use clap_lite::Command;
 use clap_lite::Error;
 use clap_lite::parse_args;
+use clap_lite_derive::FieldNames;
+use clap_lite_derive::Hello;
 
+#[derive(Hello, FieldNames)]
+struct Cli {
+    count: u32,
+    name: String,
+    verbose: bool,
+}
 fn main() {
     let args = std::env::args();
 
@@ -14,14 +22,21 @@ fn main() {
 
     let parse_result = parse_args(&command, args_vec);
     _analyze_test_command(parse_result);
+
+    println!("{}", Cli::hello());
+    let names = Cli::field_names();
+    for name in names.iter() {
+        println!("{}", name);
+    }
 }
 
-fn describe(action: ArgAction) -> &'static str {
+fn _describe(action: ArgAction) -> &'static str {
     match action {
         ArgAction::Set => todo!(),
         ArgAction::SetTrue => todo!(),
         ArgAction::Count => todo!(),
         ArgAction::Append => todo!(),
+        _ => todo!(),
     }
 }
 

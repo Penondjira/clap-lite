@@ -28,6 +28,7 @@ impl Display for Error {
     }
 }
 
+#[non_exhaustive]
 pub enum ErrorKind {
     UndeclaredFlag(String),
     FlagDeclaredWithoutValue(String),
